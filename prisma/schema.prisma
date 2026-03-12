@@ -1,0 +1,167 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  REFEREE
+  PLAYER
+}
+
+enum TournamentStatus {
+  DRAFT
+  REGISTRATION_OPEN
+  REGISTRATION_CLOSED
+  RUNNING
+  FINISHED
+}
+
+enum RoundStage {
+  SWISS
+  TOPCUT
+}
+
+enum MatchStatus {
+  PENDING
+  REPORTED
+  CONFIRMED
+  DISPUTED
+  RESOLVED
+}
+
+model User {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  discordId String   @unique
+  username  String
+  avatarUrl String?
+
+  role Role @default(PLAYER)
+
+  registrations Registration[]
+  decklists     Decklist[]
+
+  matchesAsA Match[] @relation("MatchPlayerA")
+  matchesAsB Match[] @relation("MatchPlayerB")
+  wins      Match[] @relation("MatchWinner")
+
+  reports MatchReport[]
+}
+
+model Tournament {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  name        String
+  description String?
+  startsAt    DateTime?
+
+  status TournamentStatus @default(DRAFT)
+
+  swissRounds Int @default(0)
+  topCutSize  Int @default(4)
+
+  createdById String
+  createdBy   User @relation(fields: [createdById], references: [id])
+
+  registrations Registration[]
+  rounds        Round[]
+  decklists     Decklist[]
+}
+
+model Registration {
+  id           String   @id @default(cuid())
+  createdAt    DateTime @default(now())
+
+  tournamentId String
+  tournament   Tournament @relation(fields: [tournamentId], references: [id])
+
+  userId String
+  user   User @relation(fields: [userId], references: [id])
+
+  checkedIn Boolean @default(false)
+
+  @@unique([tournamentId, userId])
+}
+
+model Decklist {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tournamentId String
+  tournament   Tournament @relation(fields: [tournamentId], references: [id])
+
+  userId String
+  user   User @relation(fields: [userId], references: [id])
+
+  archetypeName String
+  rawText       String?
+
+  locked Boolean @default(false)
+
+  @@unique([tournamentId, userId])
+}
+
+model Round {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  tournamentId String
+  tournament   Tournament @relation(fields: [tournamentId], references: [id])
+
+  number Int
+  stage  RoundStage @default(SWISS)
+
+  matches Match[]
+
+  @@unique([tournamentId, number, stage])
+}
+
+model Match {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  roundId String
+  round   Round @relation(fields: [roundId], references: [id])
+
+  playerAId String
+  playerA   User @relation("MatchPlayerA", fields: [playerAId], references: [id])
+
+  playerBId String
+  playerB   User @relation("MatchPlayerB", fields: [playerBId], references: [id])
+
+  winnerId String?
+  winner   User? @relation("MatchWinner", fields: [winnerId], references: [id])
+
+  status MatchStatus @default(PENDING)
+
+  assignedTable Int? // 1 or 2
+
+  reports MatchReport[]
+}
+
+model MatchReport {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  matchId String
+  match   Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  reporterId String
+  reporter   User @relation(fields: [reporterId], references: [id])
+
+  winnerId String
+  winner   User @relation(fields: [winnerId], references: [id])
+
+  @@unique([matchId, reporterId])
+}
